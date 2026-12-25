@@ -1,5 +1,7 @@
 # Elvesora Domain Lookup for Laravel
 
+**Upgrading to 2.0.0.** The API moved to `https://www.elvesora.com`. Remove any old base URL override. `remaining` and `limit` are now nullable and stay null, because the API no longer returns balances.
+
 Self-contained Laravel 12 and 13 client for the [Elvesora Company Domain Lookup API](https://www.elvesora.com/docs/domain-lookup), with auto-discovery, dependency injection, a facade, typed results and exceptions, and publishable configuration.
 
 ## Requirements
@@ -32,7 +34,7 @@ ELVESORA_DOMAIN_LOOKUP_API_KEY=your-api-key
 Optional settings:
 
 ```dotenv
-ELVESORA_DOMAIN_LOOKUP_BASE_URL=https://prospecting.elvesora.com/api
+ELVESORA_DOMAIN_LOOKUP_BASE_URL=https://www.elvesora.com/api
 ELVESORA_DOMAIN_LOOKUP_TIMEOUT=100
 ELVESORA_DOMAIN_LOOKUP_CONNECT_TIMEOUT=10
 ELVESORA_DOMAIN_LOOKUP_USER_AGENT=My-Laravel-App/1.0
@@ -103,7 +105,7 @@ echo $health->status; // ok
 - `domain`, `found`, `confidence`, and `isLive`
 - `linkedinUrl`, `industry`, `subIndustry`, and `sector`
 - `reasons`, `lowerReasons`, and `cached`
-- `remaining` and `limit` for subscription usage
+- `remaining` and `limit`, null when the API does not return them
 - `requestId` for support and trace correlation
 
 Use `$result->toArray()` or `json_encode($result)` when an array or JSON payload is more convenient. A completed no-match is an HTTP 200 result with `found === false`, `domain === null`, and `confidence === 0`.
@@ -139,14 +141,14 @@ try {
 | `\InvalidArgumentException` | Client configuration, lookup input, or request ID is invalid; no HTTP request is sent. |
 | `AuthenticationException` | The API returns HTTP 401 for an invalid or revoked key. |
 | `ValidationException` | The API returns HTTP 422. Use `errors()` for field-level validation messages. |
-| `UsageLimitException` | The API returns HTTP 429. Use `limit()` and `remaining()` for available quota metadata. |
-| `ApiException` | The API returns another non-success HTTP response. |
+| `UsageLimitException` | The API returns HTTP 429 because the team does not have enough credits. `limit()` and `remaining()` return null when the API does not send them. |
+| `ApiException` | The API returns another non-success HTTP response. HTTP 429 with `errorType` `rate_limited` is temporary: `retryable` is true and `retryAfter` holds the delay in seconds. |
 | `InvalidResponseException` | The API response is not valid JSON, is not a JSON object, or violates the expected result contract. |
 | `TransportException` | The HTTP client cannot complete the request because of a connection, DNS, TLS, or similar transport failure. |
 
 All package API exceptions extend `Elvesora\DomainLookup\Laravel\Exception\DomainLookupException`. It exposes readonly `statusCode`, `errorType`, `retryable`, `retryAfter`, `responseBody`, and `requestId` properties. API keys are never added to exception messages.
 
-The client does not retry automatically. Local validation failures do not reach the API and consume no credit. After an authenticated lookup passes the usage-limit check, completed matches, no-match results, cached results, server-side validation errors, and retryable 502 or 503 responses consume one credit. A request blocked with HTTP 429 consumes no credit. Request IDs are tracing values rather than idempotency keys; make retry decisions explicitly.
+The client does not retry automatically. A completed lookup costs 20 credits, including a cached match or a no-match result. An error response releases the reservation. If the connection drops before you receive a response, check the request before retrying. The request ID does not prevent duplicate charges.
 
 ## Testing applications
 
